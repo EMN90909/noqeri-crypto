@@ -388,7 +388,7 @@ export function cryptoRandomFill(p: *CryptoPrng, output: []u8): bool {
     return true
 }
 
-// Cipher is the canonical package name; crypto* remains source-compatible.
+// noqeri-crypto is the canonical package name; crypto* remains source-compatible.
 export function cipherSha256(input: []u8, output: []u8): bool { return cryptoDigest(input, output) }
 export function cipherHmacSha256(key: []u8, input: []u8, output: []u8): bool { return cryptoHmac(key, input, output) }
 export function cipherConstantTimeEqual(left: []u8, right: []u8): bool { return cryptoDigestEqual(left, right) }

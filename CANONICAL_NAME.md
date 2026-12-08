@@ -1,4 +1,4 @@
-# Cipher
+# noqeri-crypto
 
 Canonical Noqeri ecosystem package for **Cryptography**.
 

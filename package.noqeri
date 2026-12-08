@@ -1,5 +1,5 @@
 package {
-    name: "noqeri/cipher"
+    name: "noqeri/crypto"
     version: "1.1.0"
     edition: "2026"
     entry: "src/crypto.noqeri"
