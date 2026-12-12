@@ -1,0 +1,20 @@
+import "../src/provider.noqeri"
+function require(ok: bool): void { if !ok { print("NOQERI_TEST_FAILURE") } }
+let a: [u8; 32]
+let b: [u8; 32]
+let message: [u8; 3] = [97 as u8, 98 as u8, 99 as u8]
+require(secureRandom(&a[0 as usize], 32 as usize))
+require(secureRandom(&b[0 as usize], 32 as usize))
+require(!providerSecureEqual(&a[0 as usize], &b[0 as usize], 32 as usize))
+require(secureRandom(null, 0 as usize))
+require(!secureRandom(null, 1 as usize))
+require(providerSha256(&message[0 as usize], 3 as usize, &a[0 as usize], 32 as usize))
+require(a[0 as usize] == 186 as u8 && a[1 as usize] == 120 as u8 && a[31 as usize] == 173 as u8)
+require(providerSha256(&message[0 as usize], 3 as usize, &b[0 as usize], 32 as usize))
+require(providerSecureEqual(&a[0 as usize], &b[0 as usize], 32 as usize))
+require(!providerSha256(&message[0 as usize], 3 as usize, &b[0 as usize], 31 as usize))
+require(providerHmacSha256(&a[0 as usize], 32 as usize, &message[0 as usize], 3 as usize, &b[0 as usize], 32 as usize))
+providerCleanse(&a[0 as usize], 32 as usize)
+let i: usize = 0 as usize
+while i < 32 as usize { require(a[i] == 0 as u8) i = i + 1 as usize }
+print("provider tests: OK")
