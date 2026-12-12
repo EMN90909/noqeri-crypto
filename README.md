@@ -18,3 +18,6 @@ noqeri test tests
 
 The canonical distribution archive is a deterministic `.ndl` tar.gz containing this manifest, source, docs, and tests.
 
+## Security contract
+
+HMAC-SHA256 processes arbitrary input lengths within SHA-256's length limit without copying the complete message into a fixed scratch buffer. Empty keys are accepted for algorithm interoperability, but applications should enforce a strong key policy. `CryptoPrng` and `cryptoRandomFill` are deterministic and must never generate keys, nonces or tokens. No claim of audited constant-time execution or guaranteed compiler-resistant zeroization is made. Use an audited provider and OS-backed randomness for security-sensitive production applications.
