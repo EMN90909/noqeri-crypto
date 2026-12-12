@@ -243,8 +243,10 @@ function cryptoSha256Compress(state: []u64, block: []u8): void {
 export function cryptoSha256OutputSize(): usize { return 32 as usize }
 export function cryptoCanDigest(output: []u8): bool { return len(output) >= 32 as usize }
 
-export function cryptoDigest(input: []u8, output: []u8): bool {
-    if !cryptoCanDigest(output) { return false }
+// Prefix must be empty or a complete SHA-256 block (used for HMAC ipad/opad).
+function cryptoDigestPrefixed(prefix: []u8, input: []u8, output: []u8): bool {
+    if !cryptoCanDigest(output) || (len(prefix) != 0 as usize && len(prefix) != 64 as usize) { return false }
+    if len(input) as u64 > 2305843009213693951 as u64 - len(prefix) as u64 { return false }
     let st: [u64; 8]
     st[0] = 0x6a09e667 as u64
     st[1] = 0xbb67ae85 as u64
@@ -256,11 +258,12 @@ export function cryptoDigest(input: []u8, output: []u8): bool {
     st[7] = 0x5be0cd19 as u64
     let stSlice: []u64 = slice(&st[0 as usize], 8 as usize)
 
+    if len(prefix) == 64 as usize { cryptoSha256Compress(stSlice, prefix) }
     let blk: [u8; 64]
     let blkSlice: []u8 = slice(&blk[0 as usize], 64 as usize)
     let pos: usize = 0 as usize
     let totalLen: usize = len(input)
-    while pos + 64 as usize <= totalLen {
+    while totalLen - pos >= 64 as usize {
         let k: usize = 0 as usize
         while k < 64 as usize {
             blk[k] = input[pos + k]
@@ -284,7 +287,7 @@ export function cryptoDigest(input: []u8, output: []u8): bool {
         k = 0 as usize
         while k < 64 as usize { blk[k] = 0 as u8 k = k + 1 as usize }
     }
-    let bitLen: u64 = (totalLen as u64) * 8 as u64
+    let bitLen: u64 = (totalLen as u64 + len(prefix) as u64) * 8 as u64
     blk[56] = ((bitLen / 72057594037927936 as u64) % 256 as u64) as u8
     blk[57] = ((bitLen / 281474976710656 as u64) % 256 as u64) as u8
     blk[58] = ((bitLen / 1099511627776 as u64) % 256 as u64) as u8
@@ -307,8 +310,13 @@ export function cryptoDigest(input: []u8, output: []u8): bool {
     return true
 }
 
+export function cryptoDigest(input: []u8, output: []u8): bool {
+    let empty: [u8; 1]
+    return cryptoDigestPrefixed(slice(&empty[0 as usize], 0 as usize), input, output)
+}
+
 export function cryptoHmac(key: []u8, input: []u8, output: []u8): bool {
-    if len(key) == 0 as usize || !cryptoCanDigest(output) { return false }
+    if !cryptoCanDigest(output) { return false }
     let keyBlock: [u8; 64]
     let i: usize = 0 as usize
     while i < 64 as usize { keyBlock[i] = 0 as u8 i = i + 1 as usize }
@@ -316,29 +324,26 @@ export function cryptoHmac(key: []u8, input: []u8, output: []u8): bool {
         let keyHash: [u8; 32]
         if !cryptoDigest(key, slice(&keyHash[0 as usize], 32 as usize)) { return false }
         i = 0 as usize
-        while i < 32 as usize { keyBlock[i] = keyHash[i] i = i + 1 as usize }
+        while i < 32 as usize { keyBlock[i] = keyHash[i] keyHash[i] = 0 as u8 i = i + 1 as usize }
     } else {
         i = 0 as usize
         while i < len(key) { keyBlock[i] = key[i] i = i + 1 as usize }
     }
-
-    if len(input) > 192 as usize { return false }
-    let innerMsg: [u8; 256]
+    let pad: [u8; 64]
     i = 0 as usize
-    while i < 64 as usize { innerMsg[i] = cryptoXor8(keyBlock[i], 54 as u8) i = i + 1 as usize }
+    while i < 64 as usize { pad[i] = cryptoXor8(keyBlock[i], 54 as u8) i = i + 1 as usize }
+    let inner: [u8; 32]
+    let padSlice: []u8 = slice(&pad[0 as usize], 64 as usize)
+    let innerSlice: []u8 = slice(&inner[0 as usize], 32 as usize)
+    let ok: bool = cryptoDigestPrefixed(padSlice, input, innerSlice)
     i = 0 as usize
-    while i < len(input) { innerMsg[64 as usize + i] = input[i] i = i + 1 as usize }
-    let innerDigest: [u8; 32]
-    if !cryptoDigest(slice(&innerMsg[0 as usize], 64 as usize + len(input)), slice(&innerDigest[0 as usize], 32 as usize)) {
-        return false
-    }
-
-    let outerMsg: [u8; 96]
+    while i < 64 as usize { pad[i] = cryptoXor8(keyBlock[i], 92 as u8) keyBlock[i] = 0 as u8 i = i + 1 as usize }
+    if ok { ok = cryptoDigestPrefixed(padSlice, innerSlice, output) }
     i = 0 as usize
-    while i < 64 as usize { outerMsg[i] = cryptoXor8(keyBlock[i], 92 as u8) i = i + 1 as usize }
+    while i < 64 as usize { pad[i] = 0 as u8 i = i + 1 as usize }
     i = 0 as usize
-    while i < 32 as usize { outerMsg[64 as usize + i] = innerDigest[i] i = i + 1 as usize }
-    return cryptoDigest(slice(&outerMsg[0 as usize], 96 as usize), output)
+    while i < 32 as usize { inner[i] = 0 as u8 i = i + 1 as usize }
+    return ok
 }
 
 export function cryptoDigestEqual(left: []u8, right: []u8): bool {
@@ -352,7 +357,9 @@ export function cryptoDigestEqual(left: []u8, right: []u8): bool {
     return diff == 0 as u8
 }
 
+// Deterministic, non-cryptographic PRNG. Not suitable for keys, nonces or tokens.
 export function cryptoPrngInit(p: *CryptoPrng, seed0: u64, seed1: u64): void {
+    if p == null { return }
     if seed0 == 0 as u64 && seed1 == 0 as u64 {
         p.state0 = 0x9e3779b97f4a7c15 as u64
         p.state1 = 0xbf58476d1ce4e5b9 as u64
@@ -363,6 +370,7 @@ export function cryptoPrngInit(p: *CryptoPrng, seed0: u64, seed1: u64): void {
 }
 
 export function cryptoPrngNextU64(p: *CryptoPrng): u64 {
+    if p == null { return 0 as u64 }
     let s0: u64 = p.state0
     let s1: u64 = p.state1
     let res: u64 = (s0 + s1)
@@ -374,6 +382,7 @@ export function cryptoPrngNextU64(p: *CryptoPrng): u64 {
 }
 
 export function cryptoRandomFill(p: *CryptoPrng, output: []u8): bool {
+    if p == null { return false }
     let i: usize = 0 as usize
     while i < len(output) {
         let w: u64 = cryptoPrngNextU64(p)
