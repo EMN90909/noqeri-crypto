@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
+module noqeri.crypto.provider
+@abi("C") extern function nq_secure_random(output: *u8, n: usize): isize
+@abi("C") extern function nq_provider_sha256(input: *u8, n: usize, output: *u8, capacity: usize): isize
+@abi("C") extern function nq_provider_hmac256(key: *u8, keyLen: usize, input: *u8, n: usize, output: *u8, capacity: usize): isize
+@abi("C") extern function nq_provider_equal(a: *u8, b: *u8, n: usize): i32
+@abi("C") extern function nq_provider_cleanse(data: *u8, n: usize): void
+
+// These functions delegate to the system OpenSSL provider, not the legacy PRNG.
+export function secureRandom(output: *u8, n: usize): bool { return nq_secure_random(output, n) >= 0 as isize }
+export function providerSha256(input: *u8, n: usize, output: *u8, capacity: usize): bool {
+    return nq_provider_sha256(input, n, output, capacity) == 32 as isize
+}
+export function providerHmacSha256(key: *u8, keyLen: usize, input: *u8, n: usize, output: *u8, capacity: usize): bool {
+    return nq_provider_hmac256(key, keyLen, input, n, output, capacity) == 32 as isize
+}
+export function providerSecureEqual(a: *u8, b: *u8, n: usize): bool {
+    return nq_provider_equal(a, b, n) == 1 as i32
+}
+export function providerCleanse(data: *u8, n: usize): void { nq_provider_cleanse(data, n) }
